@@ -8,12 +8,12 @@ Pick walk or run, a distance, how hilly you want it, how many stairs, and how ma
 
 ```bash
 npm install
-npm start
+npm run dev
 ```
 
-`npm start` builds the app and serves it at http://localhost:4173 (and on your wifi address, so you can open it on a phone).
+`npm run dev` serves the app with hot reload at http://localhost:5173 (and on your wifi address, so you can open it on a phone). `npm start` builds it first and serves the built version at http://localhost:4173.
 
-`npm run dev` (hot reload) does not work while the project folder has a colon in its name. Vite refuses to serve any path containing `:`. Rename the folder to something like `sf-walk-run-routes` and it works.
+Keep the project folder name free of colons. Vite refuses to serve any path containing `:`.
 
 ## How it works
 
