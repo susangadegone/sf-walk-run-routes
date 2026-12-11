@@ -127,5 +127,13 @@ input[type='range'] { width: 100%; accent-color: var(--green); height: 28px; }
 .tabs button { border: 0; background: none; padding: 18px 8px; font-weight: 700; font-size: 15px; color: var(--muted); }
 .tabs button.on { color: var(--green); box-shadow: inset 0 3px 0 var(--green); }
 .leaflet-container { font: inherit; background: #e8e4d8; }
-.addr { display: flex; gap: 8px; margin-bottom: 10px; }
+.addr { position: relative; margin-bottom: 10px; }
+.addr-row { display: flex; gap: 8px; }
 .addr input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); min-height: 46px; }
+.addr input:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.addr-list { position: absolute; z-index: 1000; left: 0; right: 0; top: 52px; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.addr-list button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 12px 10px; min-height: 44px; font-size: 15px; color: var(--ink); }
+.addr-list button.on, .addr-list button:hover { background: var(--green-soft); }
+.addr-head { font-size: 13px; color: var(--muted); padding: 6px 10px 2px; }
+.addr-msg { margin-top: 6px; }
+.addr-at { font-size: 14px; margin: -2px 0 10px; color: var(--ink); }

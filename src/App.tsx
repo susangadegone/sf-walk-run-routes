@@ -5,8 +5,9 @@ import { RouteDetail } from './components/RouteDetail.tsx'
 import { Walks } from './components/Walks.tsx'
 import { inSF, loadGrid } from './lib/elevation.ts'
 import { finish, generate, rank } from './lib/generate.ts'
-import { historyIndex, loadDone, loadPrefs, loadSaved, loadStart, savePrefs, saveStart, storeDone, storeSaved, toSaved } from './lib/history.ts'
+import { historyIndex, loadDone, loadPrefs, loadSaved, loadRecentStarts, loadStart, loadStartLabel, savePrefs, saveRecentStarts, saveStart, saveStartLabel, storeDone, storeSaved, toSaved } from './lib/history.ts'
 import { analyze } from './lib/stats.ts'
+import type { Place } from './lib/geocode.ts'
 import type { LatLon, Prefs, Route, SavedRoute } from './lib/types.ts'
 
 type Sort = 'match' | 'short' | 'climb' | 'stairs' | 'new'
@@ -23,6 +24,8 @@ export default function App() {
   const [view, setView] = useState<'prefs' | 'results' | 'detail'>('prefs')
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs)
   const [start, setStart] = useState<LatLon>(loadStart)
+  const [startLabel, setStartLabel] = useState<string | null>(loadStartLabel)
+  const [recent, setRecent] = useState<Place[]>(loadRecentStarts)
   const [routes, setRoutes] = useState<Route[]>([])
   const [selected, setSelected] = useState<Route | null>(null)
   const [busy, setBusy] = useState(false)
@@ -40,19 +43,30 @@ export default function App() {
 
   useEffect(() => savePrefs(prefs), [prefs])
   useEffect(() => saveStart(start), [start])
+  useEffect(() => saveStartLabel(startLabel), [startLabel])
+  useEffect(() => saveRecentStarts(recent), [recent])
   useEffect(() => storeDone(done), [done])
   useEffect(() => storeSaved(saved), [saved])
   useEffect(() => {
     loadGrid().catch(() => setError('The elevation map did not load. Refresh to try again.'))
   }, [])
 
-  const moveStart = (p: LatLon) => {
+  const moveStart = (p: LatLon, label: string | null = null) => {
     if (!inSF(p[0], p[1])) {
       setNotice('Detour only knows San Francisco for now, so the start stayed where it was.')
-      return
+      return false
     }
     setNotice(null)
     setStart(p)
+    setStartLabel(label)
+    return true
+  }
+
+  // an address was chosen: start there and go straight to walks from it
+  const pickAddress = (p: Place) => {
+    if (!moveStart(p.at, p.label)) return
+    setRecent((r) => [p, ...r.filter((x) => x.label !== p.label)].slice(0, 5))
+    find(false, p.at)
   }
 
   const locate = () => {
@@ -61,7 +75,7 @@ export default function App() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false)
-        moveStart([pos.coords.latitude, pos.coords.longitude])
+        moveStart([pos.coords.latitude, pos.coords.longitude], 'your location')
       },
       () => {
         setLocating(false)
@@ -71,7 +85,7 @@ export default function App() {
     )
   }
 
-  const find = async (again = false) => {
+  const find = async (again = false, from: LatLon = start) => {
     if (again) shuffle.current++
     setBusy(true)
     setError(null)
@@ -82,7 +96,7 @@ export default function App() {
       await loadGrid()
       let found: Route[]
       try {
-        found = await generate(start, prefs, history, shuffle.current, (d, t) => setProgress(d / t))
+        found = await generate(from, prefs, history, shuffle.current, (d, t) => setProgress(d / t))
         setOffline(false)
       } catch {
         // live routing is down or the wifi is: fall back to routes stored in the app
@@ -129,7 +143,7 @@ export default function App() {
         )}
 
         {tab === 'explore' && view === 'prefs' && (
-          <PrefsPanel prefs={prefs} start={start} busy={busy} locating={locating} notice={notice} onPrefs={setPrefs} onStart={moveStart} onLocate={locate} onGo={() => find()} />
+          <PrefsPanel prefs={prefs} start={start} busy={busy} locating={locating} notice={notice} startLabel={startLabel} recent={recent} onAddress={pickAddress} onPrefs={setPrefs} onStart={(p) => moveStart(p)} onLocate={locate} onGo={() => find()} />
         )}
 
         {tab === 'explore' && view === 'results' && (
@@ -140,7 +154,7 @@ export default function App() {
             </div>
             <h1>{busy ? 'Scouting routes…' : `${routes.length} ${prefs.mode === 'run' ? 'runs' : 'walks'} for you`}</h1>
             <p className="sub">
-              About {prefs.miles.toFixed(1)} mi · stairs: {prefs.stairs} · steep hills: {prefs.climbs === 'some' ? 'one or two' : prefs.climbs}
+              {startLabel && <>From {startLabel} · </>}About {prefs.miles.toFixed(1)} mi · stairs: {prefs.stairs} · steep hills: {prefs.climbs === 'some' ? 'one or two' : prefs.climbs}
             </p>
             {busy && (
               <div className="loading">
