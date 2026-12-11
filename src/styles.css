@@ -141,3 +141,4 @@ input[type='range'] { width: 100%; accent-color: var(--green); height: 28px; }
 .opt { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 4px; }
 .chosen { font-size: 15px; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 .center { text-align: center; }
+.addr-list button.addr-search { color: var(--green); font-weight: 600; }

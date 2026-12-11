@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { lookup, suggest, type Place } from '../lib/geocode.ts'
+import { knownPlaces, lookup, suggest, type Place } from '../lib/geocode.ts'
 
 interface Props {
   recent: Place[]
@@ -16,13 +16,17 @@ export function AddressBox({ recent, onPick, placeholder = 'Address or place, li
   const [open, setOpen] = useState(false)
   const [hits, setHits] = useState<Place[]>([])
   const [active, setActive] = useState(0)
-  const [state, setState] = useState<'idle' | 'looking' | 'none' | 'down'>('idle')
+  const [state, setState] = useState<'idle' | 'looking' | 'finding' | 'none' | 'down'>('idle')
   const timer = useRef<number>(0)
   const moved = useRef(false)
   const ctl = useRef<AbortController | null>(null)
 
   const typed = q.trim().length >= 3
-  const list = typed ? hits : q.trim() ? [] : recent
+  // while typing: a "Search for" row first (instant), then places the app knows (instant), then Photon's
+  const SEARCH: Place = { label: `Search for “${q.trim()}”`, at: [0, 0] }
+  const known = knownPlaces(q)
+  const more = hits.filter((h) => !known.some((k) => k.label.split(',')[0] === h.label.split(',')[0]))
+  const list = q.trim().length >= 2 ? [SEARCH, ...known, ...more].slice(0, 7) : q.trim() ? [] : recent
 
   useEffect(() => {
     clearTimeout(timer.current)
@@ -39,8 +43,7 @@ export function AddressBox({ recent, onPick, placeholder = 'Address or place, li
       try {
         const r = await suggest(q.trim(), c.signal)
         setHits(r)
-        setActive(0)
-        setState(r.length ? 'idle' : 'none')
+        setState('idle')
       } catch (e) {
         // suggestions are a nice-to-have: if Photon is busy, Go still works
         if ((e as Error).name !== 'AbortError') (setHits([]), setState('idle'))
@@ -50,6 +53,7 @@ export function AddressBox({ recent, onPick, placeholder = 'Address or place, li
   }, [q, typed])
 
   const pick = (p: Place) => {
+    if (p === SEARCH) return find()
     setQ('')
     setState('idle')
     setOpen(false)
@@ -62,14 +66,20 @@ export function AddressBox({ recent, onPick, placeholder = 'Address or place, li
     // arrow keys chose a suggestion: take it; otherwise look up exactly what was typed
     if (moved.current && list[active]) return pick(list[active])
     if (!q.trim()) return list[0] && pick(list[0])
-    setState('looking')
+    find()
+  }
+
+  /** Look up exactly what was typed (OpenStreetMap's own search: quick, good with cross streets). */
+  const find = async () => {
+    setOpen(false)
+    setState('finding')
     try {
       const p = await lookup(q.trim(), preferStreet)
       if (p) pick(p)
-      else if (hits[0]) pick(hits[0])
+      else if (known[0] ?? hits[0]) pick(known[0] ?? hits[0])
       else setState('none')
     } catch {
-      if (hits[0]) pick(hits[0])
+      if (known[0] ?? hits[0]) pick(known[0] ?? hits[0])
       else setState('down')
     }
   }
@@ -98,21 +108,21 @@ export function AddressBox({ recent, onPick, placeholder = 'Address or place, li
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={key}
         />
-        <button className="btn" type="submit" disabled={state === 'looking' && !typed}>Go</button>
+        <button className="btn" type="submit" disabled={state === 'finding'}>Go</button>
       </div>
       {open && list.length > 0 && (
         <ul id={label + '-list'} className="addr-list" role="listbox">
-          {!typed && <li className="addr-head">Recent places</li>}
+          {!q.trim() && <li className="addr-head">Recent places</li>}
           {list.map((p, i) => (
             <li key={p.label + i} role="option" aria-selected={i === active}>
-              <button type="button" className={i === active ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
+              <button type="button" className={(i === active ? 'on' : '') + (p === SEARCH ? ' addr-search' : '')} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
                 {p.label}
               </button>
             </li>
           ))}
         </ul>
       )}
-      {typed && state === 'looking' && !hits.length && <p className="fine addr-msg">Looking…</p>}
+      {state === 'finding' && <p className="fine addr-msg">Finding “{q.trim()}”…</p>}
       {state === 'none' && <p className="notice">Couldn't find that in San Francisco. Try a street address, a cross street or a park.</p>}
       {state === 'down' && <p className="notice">Address search isn't answering right now. Tap the map instead.</p>}
     </form>

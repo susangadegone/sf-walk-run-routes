@@ -1,5 +1,6 @@
 import { neighborhoodOf } from './describe.ts'
 import { dist } from './geo.ts'
+import { FAMOUS_STAIRS, LANDMARKS, NEIGHBORHOODS } from '../data/sfSpots.ts'
 import type { LatLon } from './types.ts'
 
 export interface Place {
@@ -37,10 +38,24 @@ export async function suggest(q: string, signal?: AbortSignal): Promise<Place[]>
   if (hit) return hit
   const url =
     'https://photon.komoot.io/api/?limit=6&lang=en&bbox=-122.52,37.70,-122.35,37.82&q=' + encodeURIComponent(q)
-  // Photon's free server drops the odd request: try once more before giving up
-  let res = await fetch(url, { signal }).catch((e) => (e.name === 'AbortError' ? Promise.reject(e) : null))
-  if (!res?.ok) res = await fetch(url, { signal })
-  if (!res.ok) throw new Error('search failed')
+  // Photon's free server sometimes hangs for seconds before failing: give each try 2 s, and try twice
+  const once = async () => {
+    const c = new AbortController()
+    const stop = () => c.abort()
+    signal?.addEventListener('abort', stop)
+    const t = setTimeout(stop, 2000)
+    try {
+      return await fetch(url, { signal: c.signal })
+    } catch (e) {
+      if (signal?.aborted) throw e
+      return null
+    } finally {
+      clearTimeout(t)
+      signal?.removeEventListener('abort', stop)
+    }
+  }
+  const res = (await once()) ?? (await once())
+  if (!res?.ok) throw new Error('search failed')
   const { features } = (await res.json()) as { features: PhotonFeature[] }
   const seen = new Set<string>()
   const out: Place[] = []
@@ -56,6 +71,33 @@ export async function suggest(q: string, signal?: AbortSignal): Promise<Place[]>
   const top = out.slice(0, 5)
   cache.set(k, top)
   return top
+}
+
+const STREETY = /\b(street|st|avenue|ave|boulevard|blvd|way|drive|road|the embarcadero|great highway)$/i
+
+/** Places the app already knows (parks, hills, sights, famous stairs, neighborhoods): instant, no network. */
+const KNOWN: Place[] = (() => {
+  const out: Place[] = []
+  const seen = new Set<string>()
+  const add = (name: string, at: LatLon) => {
+    if (seen.has(name)) return
+    seen.add(name)
+    const area = neighborhoodOf(at)
+    out.push({ label: area !== name ? name + ', ' + area : name, at, ...(STREETY.test(name) && { street: name }) })
+  }
+  for (const l of LANDMARKS) add(l.name, l.pos)
+  for (const s of FAMOUS_STAIRS) add(s.name, s.pos)
+  for (const n of NEIGHBORHOODS) add(n.name, n.pos)
+  return out
+})()
+
+export function knownPlaces(q: string, limit = 3): Place[] {
+  const k = q.trim().toLowerCase().replace(/^the /, '')
+  if (k.length < 2) return []
+  const name = (p: Place) => p.label.split(',')[0].toLowerCase().replace(/^the /, '')
+  return KNOWN.filter((p) => name(p).includes(k))
+    .sort((a, b) => Number(name(b).startsWith(k)) - Number(name(a).startsWith(k)))
+    .slice(0, limit)
 }
 
 /**
@@ -99,7 +141,9 @@ export async function lookup(q: string, preferStreet = false): Promise<Place | n
   const h = road ?? hits[0]
   if (!h) return null
   const a = h.address ?? {}
-  const main = h.name || [a.house_number, a.road].filter(Boolean).join(' ') || h.display_name.split(',')[0]
+  const street = [a.house_number, a.road].filter(Boolean).join(' ')
+  // typed a street address: show it as an address, not the business that happens to be there
+  const main = (/^\d/.test(q.trim()) && a.house_number ? street : h.name || street) || h.display_name.split(',')[0]
   const at: LatLon = [+h.lat, +h.lon]
   const area = neighborhoodOf(at)
   return { label: area !== main ? main + ', ' + area : main, at, ...(road?.name && { street: road.name }) }
