@@ -2,9 +2,9 @@ import L from 'leaflet'
 import { useEffect, useRef } from 'react'
 import type { LatLon } from '../lib/types.ts'
 
-export const TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-export const TILE_OPTS = { maxZoom: 19, subdomains: 'abcd' }
-export const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+export const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+export const TILE_OPTS = { maxZoom: 19 }
+export const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
 export const startIcon = L.divIcon({ className: '', html: '<div class="pin-start"></div>', iconSize: [22, 22], iconAnchor: [11, 11] })
 

@@ -28,4 +28,4 @@ Optional but smart for a live demo: set `VITE_ORS_KEY` in `.env` (free key from 
 
 ## Data credits
 
-Map data and stairways © OpenStreetMap contributors (ODbL). Map tiles © CARTO. Elevation from the USGS National Elevation Dataset via opentopodata.org.
+Map data and stairways © OpenStreetMap contributors (ODbL). Elevation from the USGS National Elevation Dataset via opentopodata.org.
