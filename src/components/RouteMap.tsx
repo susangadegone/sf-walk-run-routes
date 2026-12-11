@@ -2,7 +2,7 @@ import L from 'leaflet'
 import { useEffect, useRef } from 'react'
 import type { Route } from '../lib/types.ts'
 import { gradeColor } from './gradeColor.ts'
-import { startIcon, TILE_ATTR, TILES } from './StartPicker.tsx'
+import { startIcon, TILE_ATTR, TILE_OPTS, TILES } from './StartPicker.tsx'
 
 const stairIcon = L.divIcon({
   className: '',
@@ -17,7 +17,7 @@ export function RouteMap({ route }: { route: Route }) {
   useEffect(() => {
     const m = L.map(el.current!, { zoomControl: false })
     m.attributionControl.setPrefix(false)
-    L.tileLayer(TILES, { maxZoom: 19, attribution: TILE_ATTR }).addTo(m)
+    L.tileLayer(TILES, { ...TILE_OPTS, attribution: TILE_ATTR }).addTo(m)
     const pts = route.pts
     L.polyline(pts.map((p): [number, number] => [p.lat, p.lon]), { color: '#fff', weight: 9, opacity: 0.9 }).addTo(m)
     let from = 0
