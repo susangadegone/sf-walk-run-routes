@@ -1,4 +1,6 @@
 import type { Place } from '../lib/geocode.ts'
+import { fmtMiles } from '../lib/describe.ts'
+import type { TripChoice } from '../lib/history.ts'
 import { AddressBox } from './AddressBox.tsx'
 import { neighborhoodOf } from '../lib/describe.ts'
 import { targetGainPerMile } from '../lib/score.ts'
@@ -32,25 +34,33 @@ interface Props {
   startLabel: string | null
   recent: Place[]
   onAddress: (p: Place) => void
+  trip: TripChoice
+  onTrip: (t: TripChoice) => void
+  onRemember: (p: Place) => void
+  /** shortest the walk can be with the places chosen, in meters (0 when it's a plain loop) */
+  minM: number
   onPrefs: (p: Prefs) => void
   onStart: (p: LatLon) => void
   onLocate: () => void
   onGo: () => void
 }
 
-export function PrefsPanel({ prefs, start, busy, locating, notice, startLabel, recent, onAddress, onPrefs, onStart, onLocate, onGo }: Props) {
+export function PrefsPanel({ prefs, start, busy, locating, notice, startLabel, recent, onAddress, trip, onTrip, onRemember, minM, onPrefs, onStart, onLocate, onGo }: Props) {
+  const setTrip = (t: Partial<TripChoice>) => onTrip({ ...trip, ...t })
+  const needsEnd = trip.finish === 'else' && !trip.end
+  const pickPlace = (k: 'through' | 'end') => (p: Place) => (onRemember(p), setTrip({ [k]: p }))
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => onPrefs({ ...prefs, [k]: v })
   const hillWord = prefs.hilliness < 0.2 ? 'Flat as possible' : prefs.hilliness < 0.45 ? 'Mostly flat' : prefs.hilliness < 0.7 ? 'Some hills' : 'Bring on the hills'
   return (
     <div className="page">
       <header className="hero">
         <h1>Detour</h1>
-        <p>A loop you haven't done yet, with the terrain you're in the mood for.</p>
+        <p>A walk you haven't done yet, with the terrain you're in the mood for.</p>
       </header>
 
       <section className="card field">
         <div className="field-head">
-          <label>Start and finish</label>
+          <label>Start</label>
           <button className="link" onClick={onLocate} disabled={locating}>{locating ? 'Finding you…' : 'Use my location'}</button>
         </div>
         <AddressBox recent={recent} onPick={onAddress} />
@@ -58,6 +68,27 @@ export function PrefsPanel({ prefs, start, busy, locating, notice, startLabel, r
         <StartPicker start={start} onChange={onStart} />
         <p className="fine">{neighborhoodOf(start)}. Type an address, tap the map or drag the dot to move it.</p>
         {notice && <p className="notice">{notice}</p>}
+      </section>
+
+      <section className="card field">
+        <div className="field-head"><label>Go through <span className="opt">optional</span></label></div>
+        {trip.through ? (
+          <p className="chosen">{trip.through.line ? 'Along' : 'Through'} <b>{trip.through.label}</b> <button className="link" onClick={() => setTrip({ through: null })} aria-label="Remove go-through place">Remove</button></p>
+        ) : (
+          <AddressBox recent={recent} onPick={pickPlace('through')} label="Go through" placeholder="A place or street, like the Embarcadero" preferStreet />
+        )}
+
+        <div className="field-head"><label>Finish</label></div>
+        <Segmented label="Finish" value={trip.finish} onChange={(v) => setTrip({ finish: v })} options={[{ value: 'start', label: 'Back to start' }, { value: 'else', label: 'Somewhere else' }]} />
+        {trip.finish === 'else' &&
+          (trip.end ? (
+            <p className="chosen">Finishing at <b>{trip.end.label}</b> <button className="link" onClick={() => setTrip({ end: null })} aria-label="Change finish">Change</button></p>
+          ) : (
+            <AddressBox recent={recent} onPick={pickPlace('end')} label="Finish" placeholder="Where to finish, like your hotel" />
+          ))}
+        {minM > prefs.miles * 1609.34 && (
+          <p className="fine">Getting through those places takes at least {fmtMiles(minM)}, so walks will be about that long.</p>
+        )}
       </section>
 
       <section className="card field">
@@ -92,7 +123,10 @@ export function PrefsPanel({ prefs, start, busy, locating, notice, startLabel, r
         <input id="new" type="checkbox" className="switch" checked={prefs.preferNew} onChange={(e) => set('preferNew', e.target.checked)} />
       </section>
 
-      <button className="btn btn-primary btn-big" onClick={onGo} disabled={busy}>Find routes</button>
+      {needsEnd && <p className="fine center">Pick where to finish, or choose Back to start.</p>}
+      <button className="btn btn-primary btn-big" onClick={onGo} disabled={busy || needsEnd}>
+        {startLabel ? `Find walks from ${startLabel.split(',')[0]}` : 'Find walks'}
+      </button>
     </div>
   )
 }

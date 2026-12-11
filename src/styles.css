@@ -137,3 +137,7 @@ input[type='range'] { width: 100%; accent-color: var(--green); height: 28px; }
 .addr-head { font-size: 13px; color: var(--muted); padding: 6px 10px 2px; }
 .addr-msg { margin-top: 6px; }
 .addr-at { font-size: 14px; margin: -2px 0 10px; color: var(--ink); }
+.pin-end { width: 22px; height: 22px; border-radius: 4px; background: #b5462f; border: 4px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.opt { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 4px; }
+.chosen { font-size: 15px; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.center { text-align: center; }

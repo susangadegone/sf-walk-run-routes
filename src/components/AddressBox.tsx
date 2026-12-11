@@ -4,10 +4,14 @@ import { lookup, suggest, type Place } from '../lib/geocode.ts'
 interface Props {
   recent: Place[]
   onPick: (p: Place) => void
+  placeholder?: string
+  label?: string
+  /** treat a typed name as a street when one matches (for places to go through) */
+  preferStreet?: boolean
 }
 
 /** Type an address and pick from suggestions; with the box empty, shows recent starts. */
-export function AddressBox({ recent, onPick }: Props) {
+export function AddressBox({ recent, onPick, placeholder = 'Address or place, like 24th & Church', label = 'Start address', preferStreet = false }: Props) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [hits, setHits] = useState<Place[]>([])
@@ -60,7 +64,7 @@ export function AddressBox({ recent, onPick }: Props) {
     if (!q.trim()) return list[0] && pick(list[0])
     setState('looking')
     try {
-      const p = await lookup(q.trim())
+      const p = await lookup(q.trim(), preferStreet)
       if (p) pick(p)
       else if (hits[0]) pick(hits[0])
       else setState('none')
@@ -83,10 +87,10 @@ export function AddressBox({ recent, onPick }: Props) {
           type="search"
           enterKeyHint="search"
           autoComplete="off"
-          placeholder="Address or place, like 24th & Church"
-          aria-label="Start address"
+          placeholder={placeholder}
+          aria-label={label}
           aria-expanded={open && list.length > 0}
-          aria-controls="addr-list"
+          aria-controls={label + '-list'}
           role="combobox"
           value={q}
           onChange={(e) => (setQ(e.target.value), setOpen(true), setActive(0), (moved.current = false))}
@@ -97,8 +101,8 @@ export function AddressBox({ recent, onPick }: Props) {
         <button className="btn" type="submit" disabled={state === 'looking' && !typed}>Go</button>
       </div>
       {open && list.length > 0 && (
-        <ul id="addr-list" className="addr-list" role="listbox">
-          {!typed && <li className="addr-head">Recent starts</li>}
+        <ul id={label + '-list'} className="addr-list" role="listbox">
+          {!typed && <li className="addr-head">Recent places</li>}
           {list.map((p, i) => (
             <li key={p.label + i} role="option" aria-selected={i === active}>
               <button type="button" className={i === active ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>

@@ -46,6 +46,8 @@ export interface Route {
   climbs: Climb[]
   landmarks: Landmark[]
   start: LatLon
+  /** where it finishes; missing or same as start means a loop */
+  end?: LatLon
   source: 'live' | 'demo'
   // filled in by describe + score
   name: string

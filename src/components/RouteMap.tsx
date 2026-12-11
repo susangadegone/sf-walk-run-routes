@@ -1,8 +1,11 @@
 import L from 'leaflet'
 import { useEffect, useRef } from 'react'
+import { isOneWay } from '../lib/describe.ts'
 import type { Route } from '../lib/types.ts'
 import { gradeColor } from './gradeColor.ts'
 import { startIcon, TILE_ATTR, TILE_OPTS, TILES } from './StartPicker.tsx'
+
+const endIcon = L.divIcon({ className: '', html: '<div class="pin-end"></div>', iconSize: [22, 22], iconAnchor: [11, 11] })
 
 const stairIcon = L.divIcon({
   className: '',
@@ -29,6 +32,7 @@ export function RouteMap({ route }: { route: Route }) {
     }
     for (const s of route.stairs) L.marker(s.pos, { icon: stairIcon }).addTo(m).bindPopup(`<b>${s.name}</b><br>${s.steps ? s.steps + ' steps' : Math.round(s.lengthM * 3.28) + ' ft of stairs'}`)
     L.marker(route.start, { icon: startIcon, interactive: false }).addTo(m)
+    if (route.end && isOneWay(route)) L.marker(route.end, { icon: endIcon, interactive: false }).addTo(m)
     m.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon] as [number, number])), { padding: [24, 24] })
     return () => {
       m.remove()

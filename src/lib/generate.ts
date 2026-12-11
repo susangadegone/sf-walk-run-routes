@@ -125,6 +125,152 @@ function buildPlans(start: LatLon, prefs: Prefs, shuffle: number): Plan[] {
   return plans
 }
 
+/** Distance from p to the segment a-b, flat-earth approximation (fine across a city). */
+function segDist(p: LatLon, a: LatLon, b: LatLon): number {
+  const k = Math.cos(a[0] * (Math.PI / 180))
+  const ax = a[1] * k, ay = a[0], bx = b[1] * k, by = b[0], px = p[1] * k, py = p[0]
+  const dx = bx - ax, dy = by - ay
+  const len2 = dx * dx + dy * dy
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0
+  return dist(p, [ay + t * dy, (ax + t * dx) / k])
+}
+
+function straight(points: LatLon[]): number {
+  return points.reduce((s, p, i) => (i ? s + dist(points[i - 1], p) : 0), 0)
+}
+
+/** A point on the planned route; `lock` means the leg to the next point follows a chosen street, so leave it alone. */
+interface Node {
+  p: LatLon
+  lock?: boolean
+}
+
+const pts = (nodes: Node[]) => nodes.map((n) => n.p)
+
+/** Nearest leg that isn't a locked street stretch. */
+function freeLeg(nodes: Node[], p: LatLon): { leg: number; d: number } {
+  let leg = 0
+  let d = Infinity
+  for (let i = 0; i < nodes.length - 1; i++) {
+    if (nodes[i].lock) continue
+    const x = segDist(p, nodes[i].p, nodes[i + 1].p)
+    if (x < d) (d = x), (leg = i)
+  }
+  return { leg, d }
+}
+
+/** Put each stop into the free leg it sits closest to, so the route meets it on the way. */
+function insertStops(spine: Node[], stops: LatLon[][]): Node[] {
+  let out = [...spine]
+  for (const stop of stops) {
+    const { leg } = freeLeg(out, stop[0])
+    out = [...out.slice(0, leg + 1), ...stop.map((p) => ({ p })), ...out.slice(leg + 1)]
+  }
+  return out
+}
+
+/**
+ * Stretch a route to use up its distance budget: push out one corner off its longest free leg,
+ * on the given side. The corner sits where the extra two sides add up to what's left over.
+ */
+function widen(nodes: Node[], budgetM: number, side: 1 | -1, rank = 0): LatLon[] | null {
+  const points = pts(nodes)
+  const spare = budgetM / DETOUR - straight(points)
+  if (spare < 150) return points
+  // free legs, longest first; `rank` picks which one swings out
+  const legs = nodes.map((_, i) => i).filter((i) => i < nodes.length - 1 && !nodes[i].lock && dist(points[i], points[i + 1]) > 120)
+  legs.sort((x, y) => dist(points[y], points[y + 1]) - dist(points[x], points[x + 1]))
+  const leg = legs[rank]
+  if (leg === undefined) return rank ? null : points
+  const a = points[leg]
+  const b = points[leg + 1]
+  const half = dist(a, b) / 2
+  const h = Math.sqrt(((spare + 2 * half) / 2) ** 2 - half ** 2)
+  const midp: LatLon = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const corner = landward(midp, offset(midp, h, (half > 20 ? bearing(a, b) : 0) + side * 90))
+  if (!corner) return null
+  return [...points.slice(0, leg + 1), corner, ...points.slice(leg + 1)]
+}
+
+/**
+ * Pick a stretch along a street: enter and leave it where that best fits the way
+ * from `prev` to `next`, walking 400 m to 1.1 km along it.
+ */
+function stretch(line: LatLon[], prev: LatLon, next: LatLon): Node[] {
+  let best: [LatLon, LatLon] | null = null
+  let cost = Infinity
+  // thin the street out so this stays quick
+  const step = Math.max(1, Math.floor(line.length / 120))
+  const cand = line.filter((_, i) => i % step === 0)
+  for (const a of cand)
+    for (const b of cand) {
+      const len = dist(a, b)
+      if (len < 400 || len > 1100) continue
+      const c = dist(prev, a) + dist(b, next) - len * 0.2
+      if (c < cost) (cost = c), (best = [a, b])
+    }
+  if (!best) {
+    const near = [...line].sort((x, y) => dist(prev, x) - dist(prev, y))[0]
+    return [{ p: near }]
+  }
+  return [{ p: best[0], lock: true }, { p: best[1] }]
+}
+
+/** The bare route: start, each place to go through (a stretch for a street), finish. */
+function spineOf(start: LatLon, through: LatLon[][], end: LatLon): Node[] {
+  const out: Node[] = [{ p: start }]
+  through.forEach((stop, i) => {
+    const prev = out[out.length - 1].p
+    const next = through[i + 1]?.[0] ?? end
+    out.push(...(stop.length > 1 ? stretch(stop, prev, next) : [{ p: stop[0] }]))
+  })
+  out.push({ p: end })
+  return out
+}
+
+/**
+ * Plans for a walk from start, through any places you named, to a finish
+ * (the start again for a loop). Stairs and hills near the way get worked in
+ * when the terrain settings ask for them, then the leftover distance is spent
+ * on a side swing.
+ */
+function tripPlans(start: LatLon, through: LatLon[][], end: LatLon, targetM: number, prefs: Prefs, shuffle: number): Plan[] {
+  const spine = spineOf(start, through, end)
+  const spare = Math.max(0, targetM / DETOUR - straight(pts(spine)))
+  // how far off the way a stairway or hill can be and still get worked in (a bit longer is fine)
+  const reach = Math.max(spare / 2 + 250, 600)
+  const plans: Plan[] = []
+  const plan = (kind: Plan['kind'], stops: LatLon[][], side: 1 | -1, rank = 0) => {
+    const base = insertStops(spine, stops)
+    const build = (scale: number) => widen(base, targetM * scale, side, rank)
+    const w = build(1)
+    if (w) plans.push({ kind, waypoints: w, rescale: build })
+  }
+  const near = <T,>(items: T[], pos: (t: T) => LatLon) => items.map((t) => ({ t, d: freeLeg(spine, pos(t)).d })).filter((x) => x.d <= reach)
+
+  // plain versions: swing out from each of the longest parts of the walk, on either side
+  for (let rank = 0; rank < 2; rank++) {
+    plan('loop', [], shuffle % 2 ? -1 : 1, rank)
+    plan('loop', [], shuffle % 2 ? 1 : -1, rank)
+  }
+
+  if (prefs.stairs !== 'none') {
+    const cands = near(SF_STAIRS.filter((st) => st.l >= 35), mid).sort((a, b) => b.t.l - a.t.l)
+    const k = shuffle % Math.max(1, Math.min(4, cands.length))
+    const picks = pickSpread(cands.slice(k).concat(cands.slice(0, k)), (x) => mid(x.t), prefs.stairs === 'lots' ? 3 : 2, 350)
+    const ends = (st: StairWay): LatLon[] => [st.p[0], st.p[st.p.length - 1]]
+    picks.forEach((x, i) => plan('stairs', [ends(x.t)], i % 2 ? -1 : 1))
+    if (prefs.stairs === 'lots' && picks.length >= 2) plan('stairs', picks.map((x) => ends(x.t)), 1)
+  }
+
+  if (prefs.climbs !== 'none' || prefs.hilliness >= 0.6) {
+    const hills = near(LANDMARKS.filter((l) => l.kind === 'hill'), (l) => l.pos).sort((a, b) => a.d - b.d)
+    const k = hills.length ? shuffle % hills.length : 0
+    hills.slice(k).concat(hills.slice(0, k)).slice(0, 2).forEach((x, i) => plan('hill', [[x.t.pos]], i % 2 ? 1 : -1))
+  }
+  return plans
+}
+
 function pathLength(path: LatLon[]): number {
   let d = 0
   for (let i = 1; i < path.length; i++) d += dist(path[i - 1], path[i])
@@ -213,6 +359,18 @@ export function rank(routes: Route[], limit = 5): Route[] {
  * Make fresh loops from `start` that fit the preferences.
  * `shuffle` changes which directions and stairways get tried, so asking again gives new options.
  */
+export interface Trip {
+  /** places to pass on the way, in order: one point, or points along a street to follow for a stretch */
+  through: LatLon[][]
+  /** where to finish; null means back at the start */
+  end: LatLon | null
+}
+
+/** Shortest a walk through these points can be, as a share of the asked-for distance. */
+export function tripMinimumM(start: LatLon, trip: Trip): number {
+  return straight(pts(spineOf(start, trip.through, trip.end ?? start))) * DETOUR
+}
+
 export async function generate(
   start: LatLon,
   prefs: Prefs,
@@ -220,9 +378,14 @@ export async function generate(
   shuffle = 0,
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
+  trip: Trip = { through: [], end: null },
 ): Promise<Route[]> {
-  const targetM = prefs.miles * M_PER_MI
-  const plans = buildPlans(start, prefs, shuffle)
+  const custom = trip.through.length > 0 || trip.end !== null
+  const end = trip.end ?? start
+  // if the places named are further apart than the distance asked for, the walk has to be longer
+  const targetM = Math.max(prefs.miles * M_PER_MI, custom ? tripMinimumM(start, trip) * 1.08 : 0)
+  const plans = custom ? tripPlans(start, trip.through, end, targetM, prefs, shuffle) : buildPlans(start, prefs, shuffle)
+  const fitPrefs = { ...prefs, miles: targetM / M_PER_MI }
   const paths: LatLon[][] = []
   let done = 0
   let next = 0
@@ -236,6 +399,6 @@ export async function generate(
   }
   await Promise.all(Array.from({ length: LANES }, (_, lane) => worker(lane)))
   if (!paths.length) throw new Error('No routes came back from the routing server')
-  const routes = paths.map((path, i) => finish({ ...analyze(path), id: `${Date.now().toString(36)}-${i}`, start, source: 'live' }, prefs, history))
+  const routes = paths.map((path, i) => finish({ ...analyze(path), id: `${Date.now().toString(36)}-${i}`, start, end, source: 'live' }, fitPrefs, history))
   return rank(routes.filter((r) => Math.abs(r.distanceM / targetM - 1) < 0.35))
 }
