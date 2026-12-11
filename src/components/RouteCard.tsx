@@ -1,4 +1,4 @@
-import { fmtFeet, fmtMiles, fmtTime } from '../lib/describe.ts'
+import { fmtFeet, fmtMiles, fmtTime, isOneWay } from '../lib/describe.ts'
 import type { Route } from '../lib/types.ts'
 import { RouteThumb } from './RouteThumb.tsx'
 
@@ -13,7 +13,7 @@ export function RouteCard({ route, hasHistory, onOpen }: { route: Route; hasHist
         </div>
         <h3>{route.name}</h3>
         <p className="stats-line">
-          {fmtMiles(route.distanceM)} · {fmtFeet(route.gainM)} gain · {fmtTime(route.minutes)} · Loop
+          {fmtMiles(route.distanceM)} · {fmtFeet(route.gainM)} gain · {fmtTime(route.minutes)} · {isOneWay(route) ? 'One way' : 'Loop'}
         </p>
         <p className="summary">{route.summary}</p>
         <div className="tags">

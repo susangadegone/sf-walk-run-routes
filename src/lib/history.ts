@@ -1,8 +1,9 @@
 import { DEFAULT_START } from '../data/sfSpots.ts'
 import { FT_PER_M, M_PER_MI, PointIndex } from './geo.ts'
+import type { Place } from './geocode.ts'
 import type { LatLon, Prefs, Route, SavedRoute } from './types.ts'
 
-const KEYS = { done: 'detour.done', saved: 'detour.saved', prefs: 'detour.prefs', start: 'detour.start' }
+const KEYS = { done: 'detour.done', saved: 'detour.saved', prefs: 'detour.prefs', start: 'detour.start', startLabel: 'detour.startLabel', recent: 'detour.recentStarts', trip: 'detour.trip' }
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -26,6 +27,17 @@ export const loadPrefs = () => ({ ...DEFAULT_PREFS, ...read<Partial<Prefs>>(KEYS
 export const savePrefs = (p: Prefs) => write(KEYS.prefs, p)
 export const loadStart = () => read<LatLon>(KEYS.start, DEFAULT_START)
 export const saveStart = (s: LatLon) => write(KEYS.start, s)
+export const loadStartLabel = () => read<string | null>(KEYS.startLabel, null)
+export const saveStartLabel = (s: string | null) => write(KEYS.startLabel, s)
+export const loadRecentStarts = () => read<Place[]>(KEYS.recent, [])
+export const saveRecentStarts = (r: Place[]) => write(KEYS.recent, r)
+export interface TripChoice {
+  through: Place | null
+  finish: 'start' | 'else'
+  end: Place | null
+}
+export const loadTrip = () => ({ through: null, finish: 'start', end: null, ...read<Partial<TripChoice>>(KEYS.trip, {}) }) as TripChoice
+export const saveTrip = (t: TripChoice) => write(KEYS.trip, t)
 export const loadDone = () => read<SavedRoute[]>(KEYS.done, [])
 export const loadSaved = () => read<SavedRoute[]>(KEYS.saved, [])
 export const storeDone = (l: SavedRoute[]) => write(KEYS.done, l)

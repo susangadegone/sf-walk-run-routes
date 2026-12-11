@@ -9,7 +9,9 @@ export function mapsUrl(r: Route): string {
     stops.push(p.lat.toFixed(5) + ',' + p.lon.toFixed(5))
   }
   const s = r.start[0].toFixed(5) + ',' + r.start[1].toFixed(5)
-  return `https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=${s}&destination=${s}&waypoints=${encodeURIComponent(stops.join('|'))}`
+  const end = r.end ?? r.start
+  const e = end[0].toFixed(5) + ',' + end[1].toFixed(5)
+  return `https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=${s}&destination=${e}&waypoints=${encodeURIComponent(stops.join('|'))}`
 }
 
 /** GPX file for a watch or another running app. */

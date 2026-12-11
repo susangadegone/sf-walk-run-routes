@@ -56,6 +56,7 @@ export function describe(r: Core, prefs: Prefs, hasHistory: boolean): Pick<Route
   else if (farHood !== neighborhoodOf(r.start)) name = `${farHood} Wander`
   else name = `${farHood} ${compass(bearing(r.start, [far.lat, far.lon]))} Side Streets`
   if (name.length > 44 && features.length >= 2) name = `${features[0]} Loop`
+  if (isOneWay(r)) name = name.replace(/ Loop$/, ' Walk')
 
   const terrain = r.flatShare >= 0.68 ? 'Mostly flat' : r.flatShare >= 0.45 ? 'Rolling' : 'Hilly'
   const bits: string[] = []
@@ -79,6 +80,9 @@ export function describe(r: Core, prefs: Prefs, hasHistory: boolean): Pick<Route
 
   return { name, summary, difficulty, minutes, tags }
 }
+
+/** True when the route finishes somewhere other than where it started. */
+export const isOneWay = (r: Pick<Route, 'start' | 'end'>) => !!r.end && dist(r.start, r.end) > 150
 
 export function compass(deg: number): string {
   return ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'][Math.round(deg / 45) % 8]
