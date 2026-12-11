@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { findAddress } from '../lib/geocode.ts'
 import { neighborhoodOf } from '../lib/describe.ts'
 import { targetGainPerMile } from '../lib/score.ts'
 import type { LatLon, Level, Prefs } from '../lib/types.ts'
@@ -34,6 +36,23 @@ interface Props {
 }
 
 export function PrefsPanel({ prefs, start, busy, locating, notice, onPrefs, onStart, onLocate, onGo }: Props) {
+  const [addr, setAddr] = useState('')
+  const [looking, setLooking] = useState(false)
+  const [addrMsg, setAddrMsg] = useState<string | null>(null)
+  const search = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!addr.trim()) return
+    setLooking(true)
+    setAddrMsg(null)
+    try {
+      const hit = await findAddress(addr.trim())
+      if (hit) onStart(hit.at)
+      else setAddrMsg("Couldn't find that in San Francisco. Try a street address or a cross street.")
+    } catch {
+      setAddrMsg('Address search is not answering right now. Tap the map instead.')
+    }
+    setLooking(false)
+  }
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => onPrefs({ ...prefs, [k]: v })
   const hillWord = prefs.hilliness < 0.2 ? 'Flat as possible' : prefs.hilliness < 0.45 ? 'Mostly flat' : prefs.hilliness < 0.7 ? 'Some hills' : 'Bring on the hills'
   return (
@@ -48,8 +67,13 @@ export function PrefsPanel({ prefs, start, busy, locating, notice, onPrefs, onSt
           <label>Start and finish</label>
           <button className="link" onClick={onLocate} disabled={locating}>{locating ? 'Finding you…' : 'Use my location'}</button>
         </div>
+        <form className="addr" onSubmit={search}>
+          <input type="search" inputMode="search" enterKeyHint="search" placeholder="Address or cross street, like 24th & Church" aria-label="Start address" value={addr} onChange={(e) => setAddr(e.target.value)} />
+          <button className="btn" type="submit" disabled={looking}>{looking ? '…' : 'Go'}</button>
+        </form>
+        {addrMsg && <p className="notice">{addrMsg}</p>}
         <StartPicker start={start} onChange={onStart} />
-        <p className="fine">{neighborhoodOf(start)}. Tap the map or drag the dot to move it.</p>
+        <p className="fine">{neighborhoodOf(start)}. Type an address, tap the map or drag the dot to move it.</p>
         {notice && <p className="notice">{notice}</p>}
       </section>
 

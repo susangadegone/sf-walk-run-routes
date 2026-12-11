@@ -127,3 +127,5 @@ input[type='range'] { width: 100%; accent-color: var(--green); height: 28px; }
 .tabs button { border: 0; background: none; padding: 18px 8px; font-weight: 700; font-size: 15px; color: var(--muted); }
 .tabs button.on { color: var(--green); box-shadow: inset 0 3px 0 var(--green); }
 .leaflet-container { font: inherit; background: #e8e4d8; }
+.addr { display: flex; gap: 8px; margin-bottom: 10px; }
+.addr input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); min-height: 46px; }
